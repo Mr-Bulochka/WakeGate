@@ -34,12 +34,38 @@ WakeGate · 192.168.88.1
 
 ## Требования
 
-- Python 3.11+
 - Постоянно включённая машина с доступом к роутеру и к `api.telegram.org`
-- Роутер, который обрабатывает magic packet на UDP-порту
-- Токен бота от [@BotFather](https://t.me/BotFather)
+- Роутер, который обрабатывает magic packet на UDP-порту: [настройка](docs/router.md)
+- Токен бота: [@BotFather](https://t.me/BotFather), команда `/newbot`
+- Свой Telegram user ID: например, [@userinfobot](https://t.me/userinfobot)
+- IP и MAC компьютеров: `ipconfig /all` в Windows, `ip addr` в Linux
 
-## Установка
+## Быстрый старт: Windows
+
+Python не нужен.
+
+1. Скачайте `WakeGate-windows-x64.zip` со страницы [релизов](https://github.com/Mr-Bulochka/WakeGate/releases/latest) и распакуйте.
+2. Запустите `wakegate.exe`. При первом запуске он спросит токен, user ID, адрес роутера и компьютеры, создаст `.env` и `config.toml` и начнёт работу.
+3. Отправьте боту `/start`.
+
+Архив не подписан, SmartScreen может показать предупреждение. Контрольная сумма: `SHA256SUMS` в релизе.
+
+## Быстрый старт: Docker
+
+```sh
+git clone https://github.com/Mr-Bulochka/WakeGate.git
+cd WakeGate
+cp .env.example .env && chmod 600 .env
+cp config.example.toml config.toml
+# заполнить .env и config.toml
+docker compose up -d --build
+```
+
+Лог: `docker compose logs -f`. Контейнер перезапускается вместе с системой.
+
+## Установка из исходников
+
+Python 3.11+.
 
 ```sh
 git clone https://github.com/Mr-Bulochka/WakeGate.git
@@ -52,8 +78,8 @@ Windows:
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 .venv\Scripts\python -m pip install --no-deps --no-build-isolation -e .
-copy .env.example .env
-copy config.example.toml config.toml
+.venv\Scripts\python -m wakegate --init
+.venv\Scripts\python -m wakegate
 ```
 
 Linux:
@@ -62,11 +88,13 @@ Linux:
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m pip install --no-deps --no-build-isolation -e .
-install -m 600 .env.example .env
-cp config.example.toml config.toml
+.venv/bin/python -m wakegate --init
+.venv/bin/python -m wakegate
 ```
 
 ## Конфигурация
+
+`--init` создаёт оба файла, дальше их можно править вручную.
 
 Токен: `WAKEGATE_TOKEN` в `.env` либо в окружении. Окружение имеет приоритет.
 
@@ -111,23 +139,25 @@ mac = "AA:BB:CC:DD:EE:01"
 
 Панель открывается после отправки боту текущего кода. Секрет общий для всех `admins`. Часы машины должны быть синхронизированы.
 
-## Запуск
+## Команды
 
-```powershell
-.venv\Scripts\python -m wakegate
-```
+| Параметр | |
+|---|---|
+| без параметров | запуск |
+| `--init` | создать `.env` и `config.toml` |
+| `--check` | проверить настройки, не запуская бота |
+| `--new-totp` | новый секрет TOTP |
+| `--home DIR` | каталог с `config.toml`, `.env` и `logs/`, по умолчанию текущий |
 
-```sh
-.venv/bin/python -m wakegate
-```
+В архиве для Windows вместо `python -m wakegate` используется `wakegate.exe`.
 
-Панель открывается командой `/start`. `--home DIR` задаёт каталог с `config.toml`, `.env` и `logs/`, по умолчанию текущий. На один токен должен работать один экземпляр.
+Панель открывается командой `/start`. На один токен должен работать один экземпляр.
 
 Лог: `logs/wakegate.log`, аудит: `logs/audit.jsonl`.
 
 ## Автозапуск
 
-Windows, PowerShell от имени администратора:
+Windows, PowerShell от имени администратора, из папки WakeGate:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File deploy\autostart.ps1
@@ -145,9 +175,8 @@ sudo python3 -m venv .venv
 sudo .venv/bin/python -m pip install -r requirements.txt
 sudo .venv/bin/python -m pip install --no-deps --no-build-isolation .
 sudo install -d -o wakegate -m 700 logs
-sudo install -o wakegate -m 600 .env.example .env
-sudo install -o wakegate -m 600 config.example.toml config.toml
-# заполнить .env и config.toml
+sudo .venv/bin/python -m wakegate --init
+sudo chown wakegate .env config.toml
 sudo cp deploy/wakegate.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now wakegate
@@ -160,6 +189,19 @@ sudo systemctl enable --now wakegate
 - `hosts[].ip` в пакет не входит.
 - `sent` означает передачу датаграммы сетевому стеку. Подтверждения доставки в UDP нет.
 - Magic packet не аутентифицирован: порт должен быть открыт только для машины с WakeGate. Правила файрвола и WireGuard: [docs/router.md](docs/router.md).
+
+## Если не работает
+
+| Симптом | Проверить |
+|---|---|
+| Бот не отвечает на `/start` | Процесс запущен; user ID есть в `admins`; чат личный. Отказы видны в `logs/audit.jsonl` как `denied` |
+| `token rejected by Telegram` | Токен в `.env`. После перевыпуска в @BotFather старый не действует |
+| `Telegram is unavailable` | Доступ к `api.telegram.org`. Бот повторяет попытки сам |
+| `Conflict` в логе | Запущен второй экземпляр с тем же токеном |
+| `sent`, но компьютер не включился | Счётчик правила на роутере ([docs/router.md](docs/router.md)). Не растёт: порт, файрвол или адрес роутера. Растёт: скрипт роутера, MAC или Wake-on-LAN в BIOS и драйвере сетевой карты |
+| `send failed` | Маршрут до роутера, туннель. Причина в `logs/wakegate.log` |
+| `cooldown`, `Rate limit` | Сработали `limits` |
+| Код TOTP не подходит | Часы машины и телефона; код одноразовый |
 
 ## Разработка
 

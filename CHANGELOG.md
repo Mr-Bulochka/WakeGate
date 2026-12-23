@@ -2,6 +2,15 @@
 
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии по [SemVer](https://semver.org/lang/ru/).
 
+## [1.2.0]
+
+### Добавлено
+
+- Архив для Windows, не требующий Python.
+- `--init`: создание `.env` и `config.toml` в диалоге. При первом запуске в терминале открывается сам.
+- Dockerfile и `compose.yaml`.
+- README: быстрый старт и раздел «Если не работает».
+
 ## [1.1.0]
 
 ### Добавлено

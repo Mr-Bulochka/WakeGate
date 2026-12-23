@@ -10,10 +10,15 @@ param([switch]$Remove)
 $ErrorActionPreference = 'Stop'
 $task = 'WakeGate'
 $root = Split-Path -Parent $PSScriptRoot
-$python = Join-Path $root '.venv\Scripts\python.exe'
+$program = Join-Path $root 'wakegate.exe'
+$prefix = @()
+if (-not (Test-Path -LiteralPath $program)) {
+    $program = Join-Path $root '.venv\Scripts\python.exe'
+    $prefix = @('-m', 'wakegate')
+}
 
 if (-not $Remove) {
-    & $python -m wakegate --check --home $root
+    & $program @prefix --check --home $root
     if ($LASTEXITCODE -ne 0) { exit 1 }
 }
 
@@ -23,6 +28,9 @@ if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
 }
 if ($Remove) { Write-Output 'removed'; return }
 
+$action = @{ Execute = $program; WorkingDirectory = $root }
+if ($prefix) { $action.Argument = $prefix -join ' ' }
+
 $settings = @{
     ExecutionTimeLimit         = [TimeSpan]::Zero
     MultipleInstances          = 'IgnoreNew'
@@ -31,7 +39,7 @@ $settings = @{
 }
 $registration = @{
     TaskName  = $task
-    Action    = New-ScheduledTaskAction -Execute $python -Argument '-m wakegate' -WorkingDirectory $root
+    Action    = New-ScheduledTaskAction @action
     # Task Scheduler does not treat a non-zero exit code as a failure, so its restart option is not enough.
     # The repeating trigger revives a dead process and is ignored while one is running.
     Trigger   = @(

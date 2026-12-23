@@ -1,0 +1,14 @@
+services:
+  wakegate:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./config.toml:/data/config.toml:ro
+      - logs:/data/logs
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  logs:

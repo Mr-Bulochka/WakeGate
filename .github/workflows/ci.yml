@@ -66,6 +66,25 @@ jobs:
           ! sudo grep -E 'fatal|Traceback' /opt/wakegate/logs/wakegate.log
           systemd-analyze security wakegate --no-pager | tail -n 1
 
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          cp config.example.toml config.toml
+          echo "WAKEGATE_TOKEN=123456:$(printf 'a%.0s' $(seq 35))" > .env
+          docker compose build -q
+          docker compose run --rm wakegate --check
+          docker compose up -d
+          for _ in $(seq 30); do docker compose logs | grep -q 'starting: router' && break; sleep 1; done
+          docker compose logs
+          docker compose logs | grep 'starting: router'
+          ! docker compose logs | grep -E 'fatal|Traceback'
+          docker compose down -v
+
   autostart:
     runs-on: windows-latest
     timeout-minutes: 10
