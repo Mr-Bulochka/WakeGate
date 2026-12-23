@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
   pull_request:
 
 permissions:
@@ -26,11 +26,78 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: |
-            requirements.lock
+            requirements.txt
             pyproject.toml
-      - run: python -m pip install --require-hashes -r requirements.lock
+      - run: python -m pip install --require-hashes -r requirements.txt
       - run: python -m pip install -e ".[dev]"
       - run: python -m ruff check .
       - run: python -m ruff format --check .
       - run: python -m mypy
       - run: python -m pytest
+
+  systemd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install as documented
+        run: |
+          sudo useradd --system --shell /usr/sbin/nologin wakegate
+          sudo cp -r . /opt/wakegate
+          cd /opt/wakegate
+          sudo python3 -m venv .venv
+          sudo .venv/bin/python -m pip install --require-hashes -r requirements.txt
+          sudo .venv/bin/python -m pip install --no-deps --no-build-isolation .
+          sudo install -d -o wakegate -m 700 logs
+          sudo install -o wakegate -m 600 .env.example .env
+          sudo install -o wakegate -m 600 config.example.toml config.toml
+          echo "WAKEGATE_TOKEN=123456:$(printf 'a%.0s' $(seq 35))" | sudo tee .env > /dev/null
+          sudo cp deploy/wakegate.service /etc/systemd/system/
+          sudo systemctl daemon-reload
+          sudo systemd-analyze verify /etc/systemd/system/wakegate.service
+      - name: Start inside the sandbox
+        run: |
+          sudo systemctl enable --now wakegate
+          for _ in $(seq 30); do sudo grep -q 'starting: router' /opt/wakegate/logs/wakegate.log && break; sleep 1; done
+          sudo journalctl -u wakegate --no-pager
+          sudo grep 'starting: router' /opt/wakegate/logs/wakegate.log
+          ! sudo grep -E 'fatal|Traceback' /opt/wakegate/logs/wakegate.log
+          systemd-analyze security wakegate --no-pager | tail -n 1
+
+  autostart:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install as documented
+        run: |
+          python -m venv .venv
+          .venv\Scripts\python -m pip install --require-hashes -r requirements.txt
+          .venv\Scripts\python -m pip install --no-deps --no-build-isolation -e .
+          copy config.example.toml config.toml
+          Set-Content .env "WAKEGATE_TOKEN=123456:$('a' * 35)"
+      - name: Register, run, remove
+        shell: powershell
+        run: |
+          function Starts { if (Test-Path logs\wakegate.log) { @(Select-String logs\wakegate.log -Pattern 'starting: router').Count } else { 0 } }
+          function WaitStarts($count, $seconds) {
+            foreach ($i in 1..$seconds) { if ((Starts) -ge $count) { return }; Start-Sleep 1 }
+            Get-ScheduledTaskInfo WakeGate | Format-List | Out-String | Write-Host
+            throw "expected $count starts, got $(Starts)"
+          }
+          powershell -ExecutionPolicy Bypass -File deploy\autostart.ps1
+          if ($LASTEXITCODE) { exit 1 }
+          WaitStarts 1 60
+          Get-Process python -ErrorAction SilentlyContinue | Where-Object Path -like "$PWD*" | Stop-Process -Force -ErrorAction SilentlyContinue
+          WaitStarts 2 150
+          Get-Content logs\wakegate.log
+          if (Select-String logs\wakegate.log -Pattern 'fatal|Traceback' -Quiet) { exit 1 }
+          powershell -ExecutionPolicy Bypass -File deploy\autostart.ps1 -Remove
+          if (Get-ScheduledTask -TaskName WakeGate -ErrorAction SilentlyContinue) { exit 1 }

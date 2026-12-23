@@ -1,0 +1,36 @@
+[Unit]
+Description=WakeGate
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=wakegate
+WorkingDirectory=/opt/wakegate
+ExecStart=/opt/wakegate/.venv/bin/python -m wakegate
+Restart=on-failure
+RestartSec=30
+UMask=0077
+
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/opt/wakegate/logs
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectClock=true
+ProtectControlGroups=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

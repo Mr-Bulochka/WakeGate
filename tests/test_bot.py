@@ -72,6 +72,14 @@ async def test_wake_goes_to_router(feed, sent):
     assert (call.text, call.show_alert) == ("PC-01: sent", False)
 
 
+async def test_wake_goes_to_tunnel_endpoint(raw, audit, sent, monkeypatch):
+    monkeypatch.setattr(Bot, "__call__", AsyncMock())
+    raw["router"]["endpoint"] = "10.77.0.1"
+    dispatcher = build_dispatcher(Settings.model_validate(raw), audit)
+    await dispatcher.feed_update(Bot("1:test"), press(WAKE))
+    assert sent == [("10.77.0.1", "PC-01")]
+
+
 async def test_double_press_sends_once(feed, sent):
     await feed(press(WAKE))
     (call,) = await feed(press(WAKE))

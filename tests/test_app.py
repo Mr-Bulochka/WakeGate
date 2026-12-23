@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import sys
 from contextlib import suppress
 from types import SimpleNamespace
@@ -20,6 +21,7 @@ from wakegate import __main__ as cli
 from wakegate import app
 from wakegate.bot.session import DropStaleUpdates
 from wakegate.config import Settings
+from wakegate.logs import SafeRotatingFileHandler
 
 TOKEN = "123456:" + "a" * 35
 
@@ -115,10 +117,15 @@ async def test_run_waits_for_api_then_polls(raw, tmp_path, monkeypatch):
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("WAKEGATE_TOKEN", TOKEN)
+    monkeypatch.delenv("WAKEGATE_TOTP_SECRET", raising=False)
     monkeypatch.setattr(sys, "argv", ["wakegate", "--home", str(tmp_path)])
     example = (app.Path(__file__).parent.parent / "config.example.toml").read_text("utf-8")
     (tmp_path / "config.toml").write_text(example, "utf-8")
-    return tmp_path
+    yield tmp_path
+    for handler in logging.getLogger().handlers[:]:
+        if isinstance(handler, SafeRotatingFileHandler):
+            logging.getLogger().removeHandler(handler)
+            handler.close()
 
 
 def fail_with(monkeypatch, exc):
@@ -136,12 +143,17 @@ def test_crash_is_redacted(home, monkeypatch, capsys):
     assert exit_info.value.code == 1
     assert "url/bot***/getMe" in output
     assert TOKEN not in output
+    log_file = (home / "logs" / "wakegate.log").read_text("utf-8")
+    assert "url/bot***/getMe" in log_file
+    assert TOKEN not in log_file
 
 
 def test_rejected_token(home, monkeypatch):
     fail_with(monkeypatch, TelegramUnauthorizedError(method=GetMe(), message="Unauthorized"))
-    with pytest.raises(SystemExit, match="token rejected"):
+    with pytest.raises(SystemExit) as exit_info:
         cli.main()
+    assert exit_info.value.code == 1
+    assert "token rejected" in (home / "logs" / "wakegate.log").read_text("utf-8")
 
 
 def test_ctrl_c_exits_cleanly(home, monkeypatch):
@@ -153,3 +165,37 @@ def test_config_error_exits(home):
     (home / "config.toml").unlink()
     with pytest.raises(SystemExit, match="wakegate: "):
         cli.main()
+
+
+def test_check_does_not_start(home, monkeypatch, capsys):
+    fail_with(monkeypatch, AssertionError("started"))
+    monkeypatch.setattr(sys, "argv", [*sys.argv, "--check"])
+    cli.main()
+    assert capsys.readouterr().out == "ok: router 192.168.88.1, hosts 2, admins 1, totp off\n"
+    assert not (home / "logs").exists()
+    (home / "config.toml").write_text("admins = []", "utf-8")
+    with pytest.raises(SystemExit, match="admins"):
+        cli.main()
+
+
+def test_totp_key_reaches_run_and_is_redacted(home, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["wakegate", "--new-totp"])
+    cli.main()
+    line, uri = capsys.readouterr().out.splitlines()
+    secret = line.removeprefix("WAKEGATE_TOTP_SECRET=")
+    assert f"secret={secret}&" in uri
+    monkeypatch.setenv("WAKEGATE_TOTP_SECRET", secret)
+    config = home / "config.toml"
+    config.write_text(config.read_text("utf-8") + "\n[totp]\nenabled = true\n", "utf-8")
+    received = []
+
+    async def run(bot, settings, audit_path, totp_key):
+        received.append(totp_key)
+        raise RuntimeError(secret)
+
+    monkeypatch.setattr(cli, "run", run)
+    monkeypatch.setattr(sys, "argv", ["wakegate", "--home", str(home)])
+    with pytest.raises(SystemExit):
+        cli.main()
+    assert len(received[0]) == 20
+    assert secret not in capsys.readouterr().err

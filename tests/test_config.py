@@ -179,3 +179,25 @@ def test_open_permissions_rejected(tmp_path, monkeypatch):
     write_env(tmp_path / ".env", TOKEN, 0o644)
     with pytest.raises(ConfigError, match="0600"):
         load_token(tmp_path / ".env")
+
+
+def test_endpoint_overrides_destination(raw):
+    raw["router"]["endpoint"] = "10.77.0.1"
+    router = Settings.model_validate(raw).router
+    assert (router.ip, router.destination) == ("192.168.88.1", "10.77.0.1")
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "error"),
+    [
+        ("192.168.88.255", "outside the LAN"),
+        ("192.168.88.50", "outside the LAN"),
+        ("255.255.255.255", "unicast"),
+        ("127.0.0.1", "unicast"),
+        ("8.8.8.8", "public"),
+    ],
+)
+def test_endpoint_rejected(raw, endpoint, error):
+    raw["router"]["endpoint"] = endpoint
+    with pytest.raises(ValidationError, match=error):
+        Settings.model_validate(raw)

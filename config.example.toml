@@ -3,11 +3,16 @@ admins = [123456789]
 [router]
 address = "192.168.88.1/24"
 # port = 9
+# endpoint = "10.77.0.1"
 
 # [limits]
 # host_cooldown = 5
 # requests = 10
 # window = 60
+
+# [totp]
+# enabled = true
+# session_hours = 12
 
 [[hosts]]
 name = "PC-01"

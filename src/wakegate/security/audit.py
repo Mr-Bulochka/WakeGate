@@ -1,11 +1,11 @@
 import json
 import logging
-import os
 from datetime import UTC, datetime
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from types import TracebackType
 from typing import Self
+
+from wakegate.logs import SafeRotatingFileHandler
 
 MAX_BYTES = 1_000_000
 BACKUPS = 5
@@ -13,21 +13,7 @@ BACKUPS = 5
 log = logging.getLogger(__name__)
 
 
-class _RotatingHandler(RotatingFileHandler):
-    def doRollover(self) -> None:
-        # On Windows an open reader blocks renaming. Probe first: the stock implementation shifts
-        # the backups before it fails, losing one of them on every attempt.
-        if self.stream:
-            self.stream.close()
-            self.stream = None
-        probe = f"{self.baseFilename}.rotating"
-        try:
-            os.rename(self.baseFilename, probe)
-        except PermissionError:
-            return
-        os.rename(probe, self.baseFilename)
-        super().doRollover()
-
+class _AuditHandler(SafeRotatingFileHandler):
     def handleError(self, record: logging.LogRecord) -> None:
         log.error("audit write failed: %s", record.getMessage(), exc_info=True)
 
@@ -37,7 +23,7 @@ class AuditLog:
 
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self._handler = _RotatingHandler(path, maxBytes=MAX_BYTES, backupCount=BACKUPS, encoding="utf-8")
+        self._handler = _AuditHandler(path, maxBytes=MAX_BYTES, backupCount=BACKUPS, encoding="utf-8")
         self._handler.setFormatter(logging.Formatter("%(message)s"))
 
     def record(self, event: str, *, user_id: int | None, **fields: str | int) -> None:

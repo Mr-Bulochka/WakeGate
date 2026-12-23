@@ -7,6 +7,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    StrictBool,
     StrictInt,
     StrictStr,
     model_validator,
@@ -46,22 +47,37 @@ class _Model(BaseModel):
 
 class RouterConfig(_Model):
     address: Annotated[IPv4Interface, BeforeValidator(_with_prefix)]
+    endpoint: IPv4Address | None = None
     port: Port = 9
 
     @property
     def ip(self) -> str:
         return str(self.address.ip)
 
+    @property
+    def destination(self) -> str:
+        """Where packets go: the LAN address, or a tunnel address when `endpoint` is set."""
+        return str(self.endpoint or self.address.ip)
+
     @model_validator(mode="after")
     def _check_unicast(self) -> Self:
         # A broadcast destination would reach the computers directly, bypassing the router.
-        ip = self.address.ip
-        special = ip.is_multicast or ip.is_unspecified or ip.is_loopback or ip.is_link_local or ip.is_reserved
-        if special or not _is_assignable(ip, self.address.network):
+        network = self.address.network
+        if not _is_assignable(self.address.ip, network):
             raise ValueError("router address must be a unicast host address")
-        if ip.is_global:
-            raise ValueError("router address must not be public")
+        if self.endpoint and self.endpoint in network:
+            raise ValueError("router endpoint must be outside the LAN subnet")
+        for ip in filter(None, (self.address.ip, self.endpoint)):
+            if ip.is_multicast or ip.is_unspecified or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+                raise ValueError(f"router: {ip} is not a unicast host address")
+            if ip.is_global:
+                raise ValueError(f"router: {ip} must not be public")
         return self
+
+
+class TotpConfig(_Model):
+    enabled: StrictBool = False
+    session_hours: Annotated[StrictInt, Field(ge=1, le=168)] = 12
 
 
 class LimitsConfig(_Model):
@@ -82,6 +98,7 @@ class Settings(_Model):
     router: RouterConfig
     hosts: Annotated[tuple[HostConfig, ...], Field(min_length=1)]
     limits: LimitsConfig = LimitsConfig()
+    totp: TotpConfig = TotpConfig()
 
     @model_validator(mode="after")
     def _check_hosts(self) -> Self:

@@ -2,6 +2,22 @@
 
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии по [SemVer](https://semver.org/lang/ru/).
 
+## [1.1.0]
+
+### Добавлено
+
+- Второй фактор TOTP, по желанию.
+- `router.endpoint`: отправка через туннель.
+- Автозапуск: systemd и планировщик Windows.
+- `--check` и `--new-totp`.
+- Файл `logs/wakegate.log`.
+- Инструкция по файрволу и WireGuard для MikroTik.
+- CodeQL и Dependabot.
+
+### Изменено
+
+- `requirements.lock` переименован в `requirements.txt`.
+
 ## [1.0.0]
 
 ### Добавлено

@@ -3,6 +3,7 @@ import sys
 
 import pytest
 
+from wakegate import logs as logs_module
 from wakegate.logs import RedactingFormatter
 from wakegate.security import audit as audit_module
 from wakegate.security.audit import AuditLog
@@ -68,7 +69,7 @@ def test_blocked_rotation_loses_nothing(tmp_path, monkeypatch):
 
     with AuditLog(path) as log:
         with monkeypatch.context() as patch:
-            patch.setattr(audit_module.os, "rename", blocked)
+            patch.setattr(logs_module.os, "rename", blocked)
             for number in range(10):
                 log.record("denied", user_id=number)
         assert len(path.read_text("utf-8").splitlines()) == 10

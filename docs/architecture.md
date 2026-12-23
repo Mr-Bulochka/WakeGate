@@ -1,9 +1,9 @@
 # Архитектура
 
-```
-Telegram ── long polling ── AccessMiddleware ── handlers ── WakeService ── RouterSender ── UDP ── роутер
-                                  │                             │
-                                  └────────── AuditLog ─────────┘
+```mermaid
+flowchart LR
+    T[Telegram] --> A[AccessMiddleware] --> L[LockMiddleware] --> H[handlers] --> W[WakeService] --> S[RouterSender] -->|UDP| R[Роутер]
+    A & L & W --> J[AuditLog]
 ```
 
 | Модуль | Ответственность |
@@ -13,7 +13,9 @@ Telegram ── long polling ── AccessMiddleware ── handlers ── Wake
 | `domain.py` | `Host`, нормализация MAC |
 | `config/` | схема, валидация, загрузка токена |
 | `security/limits.py` | rate limit, cooldown |
+| `security/totp.py` | TOTP, сессии доступа |
 | `security/audit.py` | журнал событий |
+| `deploy/` | автозапуск: systemd, планировщик Windows |
 | `wol/packet.py`, `sender.py` | формат пакета, транспорт |
 | `wol/service.py` | сценарий wake: лимиты → отправка → аудит |
 | `bot/` | Telegram: доступ, сброс устаревших апдейтов, панель, обработчики, тексты |
