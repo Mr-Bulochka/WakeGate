@@ -45,8 +45,9 @@ WakeGate · 192.168.88.1
 Python не нужен.
 
 1. Скачайте `WakeGate-windows-x64.zip` со страницы [релизов](https://github.com/Mr-Bulochka/WakeGate/releases/latest) и распакуйте.
-2. Запустите `wakegate.exe`. При первом запуске он спросит токен, user ID, адрес роутера и компьютеры, создаст `.env` и `config.toml` и начнёт работу.
-3. Отправьте боту `/start`.
+2. Переименуйте `.env.example` в `.env`, `config.example.toml` в `config.toml`.
+3. Откройте их в Блокноте и заполните: токен в `.env`, остальное в `config.toml` ([параметры](#конфигурация)).
+4. Запустите `wakegate.exe` и отправьте боту `/start`.
 
 Архив не подписан, SmartScreen может показать предупреждение. Контрольная сумма: `SHA256SUMS` в релизе.
 
@@ -78,7 +79,9 @@ Windows:
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
 .venv\Scripts\python -m pip install --no-deps --no-build-isolation -e .
-.venv\Scripts\python -m wakegate --init
+copy .env.example .env
+copy config.example.toml config.toml
+# заполнить .env и config.toml
 .venv\Scripts\python -m wakegate
 ```
 
@@ -88,15 +91,25 @@ Linux:
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python -m pip install --no-deps --no-build-isolation -e .
-.venv/bin/python -m wakegate --init
+install -m 600 .env.example .env
+cp config.example.toml config.toml
+# заполнить .env и config.toml
 .venv/bin/python -m wakegate
 ```
 
 ## Конфигурация
 
-`--init` создаёт оба файла, дальше их можно править вручную.
+Два файла рядом с программой.
 
-Токен: `WAKEGATE_TOKEN` в `.env` либо в окружении. Окружение имеет приоритет.
+`.env`: токен бота от @BotFather.
+
+```
+WAKEGATE_TOKEN=1234567890:AAH...
+```
+
+Переменная окружения с тем же именем имеет приоритет.
+
+`config.toml`: доступ, роутер, компьютеры.
 
 ```toml
 admins = [123456789]
@@ -144,7 +157,6 @@ mac = "AA:BB:CC:DD:EE:01"
 | Параметр | |
 |---|---|
 | без параметров | запуск |
-| `--init` | создать `.env` и `config.toml` |
 | `--check` | проверить настройки, не запуская бота |
 | `--new-totp` | новый секрет TOTP |
 | `--home DIR` | каталог с `config.toml`, `.env` и `logs/`, по умолчанию текущий |
@@ -175,8 +187,9 @@ sudo python3 -m venv .venv
 sudo .venv/bin/python -m pip install -r requirements.txt
 sudo .venv/bin/python -m pip install --no-deps --no-build-isolation .
 sudo install -d -o wakegate -m 700 logs
-sudo .venv/bin/python -m wakegate --init
-sudo chown wakegate .env config.toml
+sudo install -o wakegate -m 600 .env.example .env
+sudo install -o wakegate -m 600 config.example.toml config.toml
+# заполнить .env и config.toml
 sudo cp deploy/wakegate.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now wakegate

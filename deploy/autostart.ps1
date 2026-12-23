@@ -28,8 +28,11 @@ if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
 }
 if ($Remove) { Write-Output 'removed'; return }
 
-$action = @{ Execute = $program; WorkingDirectory = $root }
-if ($prefix) { $action.Argument = $prefix -join ' ' }
+$action = @{
+    Execute          = $program
+    Argument         = ($prefix + '--home', "`"$root`"") -join ' '
+    WorkingDirectory = $root
+}
 
 $settings = @{
     ExecutionTimeLimit         = [TimeSpan]::Zero

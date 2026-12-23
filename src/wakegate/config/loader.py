@@ -26,13 +26,9 @@ def load_token(env_file: Path) -> SecretStr:
     token = _read_secret(TOKEN_VAR, env_file)
     if not token:
         raise ConfigError(f"{TOKEN_VAR} is not set")
-    return SecretStr(parse_token(token))
-
-
-def parse_token(token: str) -> str:
     if not _TOKEN_RE.fullmatch(token):
         raise ConfigError(f"{TOKEN_VAR} is malformed")
-    return token
+    return SecretStr(token)
 
 
 def load_totp_key(env_file: Path, *, enabled: bool) -> TotpKey | None:
@@ -61,7 +57,7 @@ def load_settings(path: Path) -> Settings:
     try:
         return Settings.model_validate(raw)
     except ValidationError as exc:
-        raise ConfigError(f"{path.name}: {describe_errors(exc)}") from exc
+        raise ConfigError(f"{path.name}: {_describe(exc)}") from exc
 
 
 def _read_secret(name: str, env_file: Path) -> str | None:
@@ -77,7 +73,7 @@ def _read_secret(name: str, env_file: Path) -> str | None:
         raise ConfigError(f"{env_file.name}: unreadable") from exc
 
 
-def describe_errors(exc: ValidationError) -> str:
+def _describe(exc: ValidationError) -> str:
     return "; ".join(
         f"{'.'.join(map(str, error['loc'])) or 'config'}: {error['msg']}"
         for error in exc.errors(include_input=False, include_url=False)
