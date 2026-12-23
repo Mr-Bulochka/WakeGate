@@ -1,0 +1,21 @@
+admins = [123456789]
+
+[router]
+address = "192.168.88.1/24"
+# port = 9
+
+# [limits]
+# host_cooldown = 5
+# requests = 10
+# window = 60
+
+[[hosts]]
+name = "PC-01"
+ip = "192.168.88.11"
+mac = "AA:BB:CC:DD:EE:01"
+
+[[hosts]]
+name = "PC-02"
+ip = "192.168.88.12"
+mac = "AA:BB:CC:DD:EE:02"
+# port = 40002
